@@ -1,103 +1,254 @@
-# RadarVital
+# MR60BHA1 / R60ABD1 – ESP32 DevKit V1 MQTT
 
-Aplicativo Android desenvolvido em **Kotlin** e **Jetpack Compose (Material 3)** para monitoramento em tempo real e análise histórica do sensor radar mmWave **MR60BHA1** via **MQTT**.
+Projeto de integração dos sensores de radar milimétrico **MR60BHA1 / R60ABD1** com o microcontrolador ESP32 DevKit V1.
 
-As leituras recebidas do broker são salvas localmente no dispositivo (Room), organizadas por **dia do ano** e exibidas em gráficos interativos de até **12 horas** com seleção flexível de hora de início e fim.
+O firmware realiza a leitura dos dados de frequência cardíaca e respiratória através da comunicação serial UART e publica os valores em um broker MQTT sem autenticação utilizando conexão Wi-Fi.
+
+O objetivo é disponibilizar os dados do radar para sistemas de monitoramento, automação residencial e aplicações IoT.
+
+![Painel de monitoramento no aplicativo IoT MQTT Panel](iot-mqtt-panel.jpg)
+
+*Exemplo de painel no aplicativo **IoT MQTT Panel** exibindo batimentos, respiração e distância do radar em tempo real.*
 
 ## Funcionalidades
 
-- **Ao Vivo**
-  - Visualização gráfica tipo radar com posição em tempo real (`pos_x`, `pos_y`) e rastro recente do alvo.
-  - Status de presença (**Presente** / **Ausente**).
-  - Cards com mini gráficos (*sparklines*) para **Batimentos**, **Respiração**, **Distância do Sensor** e **Movimentação**.
-  - Monitor individual dos 7 tópicos MQTT assinados com última leitura recebida.
+- Comunicação UART com o radar milimétrico.
+- Leitura de frequência cardíaca (BPM).
+- Leitura de frequência respiratória (RPM).
+- Conexão Wi-Fi em modo cliente (Station).
+- Publicação dos dados via MQTT.
+- Monitoramento da conexão MQTT pelo Serial Monitor.
+- Reconexão gerenciada pelo loop da biblioteca MQTT.
+- Visualização dos dados em gráficos no celular com o aplicativo IoT MQTT Panel (recomendado).
 
-- **Gráficos (até 12h)**
-  - Navegação por **dia do ano** (`Dia X de 365/366`), setas de dia anterior/próximo, chips rápidos dos dias com dados e seletor de calendário.
-  - Escolha livre da hora de **Início** e **Fim** (botões `+`/`-`, menu de horas ou controle deslizante de `00h` a `24h`).
-  - Atalhos rápidos para janelas de **1h, 2h, 4h, 8h e 12h** (limite máximo de 12h por visualização).
-  - Gráficos interativos em Canvas com leitura por toque/arraste (*crosshair*):
-    - **Presença** (linha do tempo com status **Presente** / **Ausente**)
-    - **Batimentos** (`bpm`, faixa de referência 60–100)
-    - **Respiração** (`rpm`, faixa de referência 12–20)
-    - **Movimentação** (gráfico de barras de intensidade)
-    - **Distância do Sensor** (`m`)
-    - **Posição X/Y** (mapa de dispersão no radar)
-  - Exportação diária em **CSV** via menu de compartilhamento do Android.
+## Hardware utilizado
 
-- **Histórico**
-  - Resumo por **dia do ano** com médias diárias e atalhos para blocos de 12h (`00h–12h` e `12h–24h`).
-  - Aba **Log MQTT** com payloads brutos recebidos e filtro por tópico.
-  - Exclusão individual por dia ou limpeza completa do histórico local.
+| Componente | Descrição |
+|---|---|
+| Microcontrolador | ESP32 DevKit V1 |
+| Sensor | MR60BHA1 / R60ABD1 |
+| Comunicação | UART |
+| Rede | Wi-Fi 2.4 GHz |
+| Protocolo | MQTT |
+| Broker | Mosquitto ou compatível |
 
-- **MQTT e Configurações**
-  - Suporte aos protocolos **TCP** (`1883`), **TLS/SSL** (`8883`), **WebSocket** (`8083`) e **WSS** (`8084`).
-  - Configuração de host/IP, porta, Client ID, usuário/senha, QoS (`0`, `1` ou `2`), *keep-alive* e reconexão automática.
-  - Controle de intervalo mínimo de gravação (`0s` = salvar todas as mensagens) e retenção local em dias.
-  - Tema **Escuro**, **Claro** ou **Sistema**.
+## Diagrama de ligação
 
-## Tópicos MQTT assinados
+A comunicação serial utiliza a UART1 do ESP32, com os pinos configurados por software.
 
-| Tópico | Métrica | Unidade / Formato |
-| --- | --- | --- |
-| `MR60BHA1/batimentos` | Batimentos | `bpm` (numérico ou JSON) |
-| `MR60BHA1/respiracao` | Respiração | `rpm` (numérico ou JSON) |
-| `MR60BHA1/distancia` | Distância do Sensor | `m` (numérico ou JSON) |
-| `MR60BHA1/movimento` | Movimentação | numérico ou texto (`parado`, `leve`, `ativo`, etc.) |
-| `MR60BHA1/pos_x` | Posição X | `m` (numérico ou JSON) |
-| `MR60BHA1/pos_y` | Posição Y | `m` (numérico ou JSON) |
-| `MR60BHA1/presenca` | Presença | `1`/`0`, `true`/`false`, `on`/`off`, `presente`/`ausente` |
+| ESP32 DevKit V1 | Radar – Interface 1 |
+|---|---|
+| VIN (5V) | 5V |
+| GND | GND |
+| GPIO 17 (TX) | RX |
+| GPIO 16 (RX) | TX |
 
-> O parser também aceita vírgula como separador decimal e objetos JSON simples contendo as chaves comuns de cada métrica (`value`, `state`, nome do tópico, etc.).
+**Observações:**
+- Os pinos do radar são 2,00mm por isso é necessário cabos 2,00mm para 2,54mm
 
-## Tecnologias utilizadas
+## Bibliotecas necessárias
 
-- **Linguagem:** Kotlin
-- **UI:** Jetpack Compose, Material Design 3, layout adaptativo (`NavigationBar` / `NavigationRail`)
-- **Arquitetura:** MVVM com `ViewModel`, `StateFlow` e `Repository`
-- **MQTT:** [Eclipse Paho MQTTv3](https://eclipse.dev/paho/) (`1.2.5`)
-- **Banco local:** Room (`KSP`) para séries temporais indexadas por ano, dia do ano e horário
-- **Preferências:** Jetpack DataStore Preferences
-- **Tipografia:** Space Grotesk, Plus Jakarta Sans e JetBrains Mono (empacotadas em `res/font/`)
+O projeto depende de duas bibliotecas:
 
-## Requisitos e compilação
+### 1. Seeed Studio MR60BHA1 Sensor
 
-- **Android:** 7.0+ (`minSdk 24`)
-- **JDK:** 11 ou superior
-- **IDE:** Android Studio (compatível com AGP 9.1.1 / Gradle)
+Responsável pela comunicação com o radar e interpretação dos dados de frequência cardíaca e respiratória.
 
-Para gerar o APK de debug pela linha de comando:
+Repositório:
 
-```bash
-./gradlew assembleDebug
+https://github.com/limengdu/Seeed-Studio-MR60BHA1-Sensor
+
+O firmware utiliza a biblioteca através do cabeçalho:
+
+`60ghzbreathheart.h`
+
+### 2. PicoMQTT
+
+Biblioteca responsável pela comunicação MQTT entre o ESP32 e o broker.
+
+Repositório:
+
+https://github.com/mlesniew/PicoMQTT
+
+Cabeçalho utilizado:
+
+`PicoMQTT.h`
+
+As duas bibliotecas precisam estar instaladas no Arduino IDE antes da compilação.
+
+## Configuração do projeto
+
+### Wi-Fi
+
+As configurações de rede são definidas pelas variáveis:
+
+```cpp
+#define WIFI_SSID "NomeDoWifi"
+#define WIFI_PASSWORD "senhadowifi"
 ```
 
-O APK será gerado em `app/build/outputs/apk/debug/`.
+Também é possível utilizar um arquivo `config.h` para definir essas informações.
 
-## Estrutura principal
+Exemplo:
+
+```cpp
+#define WIFI_SSID "MinhaRede"
+#define WIFI_PASSWORD "MinhaSenha"
+```
+
+O firmware verifica a existência de `config.h` e utiliza essas configurações quando disponíveis.
+
+### Broker MQTT
+
+O endereço IP do broker é definido diretamente no código:
+
+```cpp
+PicoMQTT::Client mqtt("192.168.1.15");
+```
+
+Altere o endereço para o IP ou hostname do seu servidor MQTT.
+
+O firmware apresentado não configura autenticação por usuário e senha.
+
+## Tópicos MQTT
+
+O projeto publica os seguintes tópicos:
+
+| Tópico | Informação | Unidade |
+|---|---|---|
+| `MR60BHA1/batimentos` | Frequência cardíaca | BPM |
+| `MR60BHA1/respiracao` | Frequência respiratória | RPM |
+| `MR60BHA1/distancia`  | Distância do Sensor | metros |
+| `MR60BHA1/movimento`  | Índice de Movimento | - |
+| `MR60BHA1/pos_x`  | Posição X | - |
+| `MR60BHA1/pos_y`  | Posição Y | - |
+
+### Exemplo de mensagens
+
+Frequência cardíaca:
 
 ```text
-app/src/main/java/com/example/
-├── MainActivity.kt
-├── RadarVitalApp.kt
-├── data/
-│   ├── local/        # Room (Entity, DAO, Database) e DataStore
-│   ├── model/        # Tópicos MR60BHA1, DayOfYearKey e estados de UI
-│   ├── mqtt/         # MqttClientManager (Paho) e PayloadParser
-│   └── repository/   # TelemetryRepository (estado ao vivo, persistência e CSV)
-└── ui/
-    ├── components/   # RadarCanvas, gráficos interativos e cards reutilizáveis
-    ├── screens/      # LiveScreen, ChartsScreen, HistoryScreen e SettingsScreen
-    ├── state/        # MainViewModel
-    ├── theme/        # Paleta escura/clara, tipografia e formas
-    └── RadarVitalRoot.kt
+Tópico: MR60BHA1/batimentos
+Payload: 75
 ```
 
-## Permissões
+Frequência respiratória:
 
-O app declara apenas permissões normais de rede no `AndroidManifest.xml`:
+```text
+Tópico: MR60BHA1/respiracao
+Payload: 16
+```
 
-- `android.permission.INTERNET`
-- `android.permission.ACCESS_NETWORK_STATE`
+Os valores são enviados como texto contendo números inteiros, sem JSON.
 
-Nenhuma permissão de armazenamento amplo é solicitada; a exportação CSV utiliza o compartilhamento nativo (`ACTION_SEND`).
+**Importante:** os eventos de onda cardíaca, onda respiratória e classificação do estado respiratório são identificados no firmware, mas não são publicados via MQTT nesta versão. Somente os valores de frequência cardíaca e respiratória são publicados.
+
+## Monitoramento MQTT
+
+É possível acompanhar as mensagens utilizando MQTT Explorer ou Mosquitto.
+
+Exemplo de assinatura de todos os tópicos:
+
+```bash
+mosquitto_sub -h 192.168.1.15 -t "MR60BHA1/#" -v
+```
+
+Para acompanhar somente os batimentos:
+
+```bash
+mosquitto_sub -h 192.168.1.15 -t "MR60BHA1/batimentos" -v
+```
+
+Para acompanhar somente a respiração:
+
+```bash
+mosquitto_sub -h 192.168.1.15 -t "MR60BHA1/respiracao" -v
+```
+
+Substitua o endereço IP pelo endereço do seu broker MQTT.
+
+### Aplicativo recomendado: IoT MQTT Panel
+
+Para acompanhar os dados direto no celular, com gráficos em tempo real, recomendo o aplicativo **IoT MQTT Panel**, disponível para Android e iOS. Ele permite montar um painel personalizado com gráficos de linha, medidores e campos de texto, sem escrever nenhum código.
+
+A imagem no topo deste README mostra um painel com três gráficos de linha: **Batimentos (BPM)**, **Respiração (RPM)** e **Distância do Radar**.
+
+Como configurar:
+
+1. Instale o **IoT MQTT Panel** na loja de aplicativos do seu celular.
+2. Crie uma nova conexão informando o endereço IP do broker (o mesmo configurado no firmware), porta `1883` e deixe usuário e senha em branco, já que o broker não usa autenticação.
+3. Adicione um painel do tipo **Line Graph** para cada informação e associe ao tópico correspondente:
+
+| Painel | Tópico | Unidade sugerida |
+|---|---|---|
+| Batimentos | `MR60BHA1/batimentos` | BPM |
+| Respiração | `MR60BHA1/respiracao` | RPM |
+| Distância do Radar | `MR60BHA1/distancia` | m |
+
+4. Os demais tópicos (`movimento`, `pos_x`, `pos_y`) também podem ser adicionados da mesma forma.
+
+**Observações:**
+- O celular precisa conseguir acessar o broker. Na mesma rede Wi-Fi isso funciona direto; fora de casa é necessário expor o broker ou usar uma VPN.
+- O radar só envia batimentos e respiração com a pessoa parada e dentro da área de detecção, então os gráficos podem ficar estáveis ou sem novos valores quando não há leitura.
+
+## Aplicativo Android: RadarVital
+
+O [RadarVital](https://github.com/kilherme/R60ABD1-MR60BHA1-MQTT) é um aplicativo Android, desenvolvido em Kotlin e Jetpack Compose, feito para este projeto. Ele recebe os dados do radar via MQTT, salva as leituras no próprio celular e mostra o monitoramento em tempo real e o histórico.
+
+<p align="center">
+  <img src="radarvital-ao-vivo.png" alt="Tela Ao Vivo do RadarVital" width="45%">
+  <img src="radarvital-graficos.png" alt="Tela de gráficos do RadarVital" width="45%">
+</p>
+
+*À esquerda, a tela **Ao Vivo**; à direita, os **Gráficos** por intervalo de horário.*
+
+Principais recursos:
+
+- Visualização tipo radar com posição X/Y, rastro recente e status de presença.
+- Batimentos, respiração, distância e movimentação em tempo real.
+- Gráficos de até 12 horas, com histórico organizado por dia.
+- Exportação diária em CSV.
+- Conexão por TCP, TLS, WebSocket ou WSS, com usuário e senha opcionais.
+
+Requer Android 7.0 ou superior. No app, abra a aba **MQTT** e informe o mesmo broker configurado no firmware (porta `1883` para TCP). As instruções de compilação estão no [repositório do aplicativo](https://github.com/kilherme/R60ABD1-MR60BHA1-MQTT).
+
+## Instalação e compilação
+
+1. Instale o Arduino IDE.
+2. Instale o suporte às placas ESP32.
+3. Instale a biblioteca Seeed Studio MR60BHA1 Sensor.
+4. Instale a biblioteca PicoMQTT.
+5. Abra o arquivo `MR60BHA1-R60ABD1-ESP32DEV-BOARD-MQTT.ino`.
+6. Configure o Wi-Fi.
+7. Configure o endereço IP do broker MQTT.
+8. Selecione a placa ESP32 Dev Module.
+9. Compile e carregue o firmware.
+
+## Aplicações
+
+Este projeto pode ser utilizado como base para:
+
+- Monitoramento de frequência cardíaca sem contato.
+- Monitoramento de frequência respiratória.
+- Integração com Home Assistant.
+- Sistemas de aquisição de dados IoT.
+- Monitoramento de ambientes.
+- Projetos de automação residencial utilizando MQTT.
+
+**Nota:** os valores fornecidos pelo radar são dados de sensores e não devem ser considerados medições médicas ou diagnósticos clínicos.
+
+## Referências
+
+- [Seeed Studio – MR60BHA1 Sensor Library](https://github.com/limengdu/Seeed-Studio-MR60BHA1-Sensor)
+- [PicoMQTT – MQTT Library](https://github.com/mlesniew/PicoMQTT)
+- [Eclipse Mosquitto](https://mosquitto.org/)
+- IoT MQTT Panel (aplicativo para Android e iOS)
+- [RadarVital – Aplicativo Android](https://github.com/kilherme/R60ABD1-MR60BHA1-MQTT)
+
+## Autor
+
+GitHub: https://github.com/kilherme
+
+## Repositório
+
+https://github.com/kilherme/MR60BHA1-R60ABD1-ESP32DEV-BOARD-MQTT
