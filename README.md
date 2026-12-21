@@ -4,6 +4,13 @@ Aplicativo Android desenvolvido em **Kotlin** e **Jetpack Compose (Material 3)**
 
 As leituras recebidas do broker são salvas localmente no dispositivo (Room), organizadas por **dia do ano** e exibidas em gráficos interativos de até **12 horas** com seleção flexível de hora de início e fim.
 
+<p align="center">
+  <img src="radarvital-ao-vivo.png" alt="Tela Ao Vivo do RadarVital" width="45%">
+  <img src="radarvital-graficos.png" alt="Tela de gráficos do RadarVital" width="45%">
+</p>
+
+*À esquerda, a tela **Ao Vivo**; à direita, os **Gráficos** por intervalo de horário.*
+
 ## Funcionalidades
 
 - **Ao Vivo**
