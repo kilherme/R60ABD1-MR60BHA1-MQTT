@@ -1,0 +1,65 @@
+<resources>
+    <string name="app_name">RadarVital</string>
+    <string name="sensor_model">MR60BHA1</string>
+    <string name="nav_live">Ao Vivo</string>
+    <string name="nav_charts">Gráficos</string>
+    <string name="nav_history">Histórico</string>
+    <string name="nav_settings">MQTT</string>
+
+    <string name="status_connected">Conectado</string>
+    <string name="status_connecting">Conectando…</string>
+    <string name="status_disconnected">Desconectado</string>
+    <string name="status_error">Erro de conexão</string>
+    <string name="status_reconnecting">Reconectando…</string>
+
+    <string name="metric_heart_rate">Batimentos</string>
+    <string name="metric_breathing">Respiração</string>
+    <string name="metric_distance">Distância do Sensor</string>
+    <string name="metric_movement">Movimentação</string>
+    <string name="metric_presence">Presença</string>
+    <string name="metric_position">Posição X/Y</string>
+
+    <string name="unit_bpm">bpm</string>
+    <string name="unit_rpm">rpm</string>
+    <string name="unit_meters">m</string>
+
+    <string name="presence_yes">Presente</string>
+    <string name="presence_no">Ausente</string>
+    <string name="presence_unknown">Sem leitura</string>
+
+    <string name="movement_none">Parado</string>
+    <string name="movement_static">Estático / Leve</string>
+    <string name="movement_active">Em movimento</string>
+
+    <string name="period_morning">00h – 12h</string>
+    <string name="period_afternoon">12h – 24h</string>
+    <string name="day_of_year_fmt">Dia %1$d</string>
+    <string name="day_of_year_full_fmt">Dia %1$d de %2$d</string>
+
+    <string name="empty_live_title">Aguardando leituras do MR60BHA1</string>
+    <string name="empty_live_desc">Configure o endereço do broker MQTT e conecte para monitorar batimentos, respiração, distância, movimento e posição em tempo real.</string>
+    <string name="configure_mqtt">Configurar MQTT</string>
+    <string name="connect_now">Conectar</string>
+    <string name="disconnect_now">Desconectar</string>
+
+    <string name="empty_charts_title">Sem dados neste período</string>
+    <string name="empty_charts_desc">Não há registros salvos para o dia do ano e janela de até 12h selecionados.</string>
+    <string name="empty_history_title">Nenhum dia registrado</string>
+    <string name="empty_history_desc">Os dados recebidos pelos tópicos MR60BHA1 serão salvos localmente e agrupados por dia do ano e blocos de 12h.</string>
+
+    <string name="export_csv">Exportar CSV</string>
+    <string name="clear_day">Limpar dia</string>
+    <string name="clear_all">Apagar histórico</string>
+    <string name="save_and_connect">Salvar e Conectar</string>
+    <string name="save_settings">Salvar configurações</string>
+
+    <string name="cd_back">Voltar</string>
+    <string name="cd_previous_day">Dia anterior</string>
+    <string name="cd_next_day">Próximo dia</string>
+    <string name="cd_radar_view">Mapa radar de posição X e Y do sensor MR60BHA1</string>
+    <string name="cd_share_csv">Exportar dados em CSV</string>
+    <string name="cd_delete">Excluir</string>
+    <string name="cd_connection_status">Status da conexão MQTT</string>
+    <string name="cd_toggle_password">Mostrar ou ocultar senha</string>
+    <string name="cd_pick_date">Selecionar data e dia do ano</string>
+</resources>

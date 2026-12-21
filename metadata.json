@@ -1,0 +1,6 @@
+{
+  "name": "RadarVital",
+  "description": "Monitor MQTT para sensor MR60BHA1 com gráficos de até 12h por dia do ano",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
