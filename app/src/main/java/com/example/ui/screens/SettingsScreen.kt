@@ -18,10 +18,14 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.KeyboardOptions
+import android.os.Build
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.rounded.BatteryChargingFull
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.LinkOff
+import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Router
 import androidx.compose.material.icons.rounded.Save
@@ -29,6 +33,7 @@ import androidx.compose.material.icons.rounded.Storage
 import androidx.compose.material.icons.rounded.Topic
 import androidx.compose.material.icons.rounded.Visibility
 import androidx.compose.material.icons.rounded.VisibilityOff
+import androidx.compose.material.icons.rounded.WarningAmber
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Button
 import androidx.compose.material3.ButtonDefaults
@@ -70,6 +75,7 @@ import com.example.data.model.MqttProtocol
 import com.example.data.model.MqttSettings
 import com.example.data.model.MqttTopics
 import com.example.data.model.ThemePreference
+import com.example.service.BackgroundStatus
 import com.example.ui.components.ConnectionStatusPill
 import com.example.ui.theme.LocalVitalColors
 import com.example.ui.theme.MonoFontFamily
@@ -80,9 +86,14 @@ fun SettingsScreen(
     connectionState: MqttConnectionState,
     liveSnapshot: LiveSensorSnapshot,
     totalSavedReadings: Int,
+    backgroundStatus: BackgroundStatus,
+    isServiceRunning: Boolean,
     onSaveSettings: (MqttSettings) -> Unit,
     onSaveAndConnect: (MqttSettings) -> Unit,
     onDisconnect: () -> Unit,
+    onRequestBatteryExemption: () -> Unit,
+    onRequestNotificationPermission: () -> Unit,
+    onToggleForegroundService: () -> Unit,
     onUpdateTheme: (ThemePreference) -> Unit,
     onClearAllData: () -> Unit,
     modifier: Modifier = Modifier,
@@ -477,6 +488,92 @@ fun SettingsScreen(
             }
         }
 
+        // Background Monitoring Card (Foreground Service, WakeLock, Battery Optimization)
+        item {
+            Surface(
+                shape = RoundedCornerShape(22.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(10.dp),
+                    modifier = Modifier.padding(16.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        Icon(
+                            Icons.Rounded.BatteryChargingFull,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                        )
+                        Text("Segundo plano e bateria", style = MaterialTheme.typography.titleMedium)
+                    }
+                    BackgroundStatusRow(
+                        label = "Foreground Service",
+                        detail = if (isServiceRunning) "Em execução" else if (backgroundStatus.hasForegroundServicePermission) "Pronto" else "Pendente",
+                        ok = isServiceRunning || backgroundStatus.hasForegroundServicePermission,
+                    )
+                    BackgroundStatusRow(
+                        label = "WakeLock (CPU ativa)",
+                        detail = if (isServiceRunning) "Ativo" else if (backgroundStatus.hasWakeLockPermission) "Liberado" else "Pendente",
+                        ok = backgroundStatus.hasWakeLockPermission,
+                    )
+                    BackgroundStatusRow(
+                        label = "Otimização de bateria",
+                        detail = if (backgroundStatus.isIgnoringBatteryOptimizations) "Desativada" else "Ativa",
+                        ok = backgroundStatus.isIgnoringBatteryOptimizations,
+                    )
+                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                        BackgroundStatusRow(
+                            label = "Notificações",
+                            detail = if (backgroundStatus.hasNotificationPermission) "Permitida" else "Pendente",
+                            ok = backgroundStatus.hasNotificationPermission,
+                        )
+                    }
+                    val needsNotificationAction = Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && !backgroundStatus.hasNotificationPermission
+                    if (!backgroundStatus.isIgnoringBatteryOptimizations || needsNotificationAction) {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            if (!backgroundStatus.isIgnoringBatteryOptimizations) {
+                                Button(
+                                    onClick = onRequestBatteryExemption,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("settings_disable_battery_opt_button"),
+                                ) {
+                                    Text("Desativar otimização", maxLines = 1, overflow = TextOverflow.Ellipsis)
+                                }
+                            }
+                            if (needsNotificationAction) {
+                                OutlinedButton(
+                                    onClick = onRequestNotificationPermission,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .testTag("settings_notifications_button"),
+                                ) {
+                                    Icon(Icons.Rounded.NotificationsActive, contentDescription = null, modifier = Modifier.size(16.dp))
+                                    Spacer(modifier = Modifier.width(6.dp))
+                                    Text("Notificações", maxLines = 1)
+                                }
+                            }
+                        }
+                    }
+                    OutlinedButton(
+                        onClick = onToggleForegroundService,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("settings_toggle_fgs_button"),
+                    ) {
+                        Text(
+                            text = if (isServiceRunning) "Parar serviço em segundo plano" else "Iniciar serviço em segundo plano",
+                        )
+                    }
+                }
+            }
+        }
+
         // Theme & Storage Card
         item {
             Surface(
@@ -558,5 +655,37 @@ fun SettingsScreen(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun BackgroundStatusRow(
+    label: String,
+    detail: String,
+    ok: Boolean,
+) {
+    val vitals = LocalVitalColors.current
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Icon(
+            imageVector = if (ok) Icons.Rounded.CheckCircle else Icons.Rounded.WarningAmber,
+            contentDescription = null,
+            tint = if (ok) vitals.presence else vitals.warning,
+            modifier = Modifier.size(18.dp),
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodyMedium,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            text = detail,
+            style = MaterialTheme.typography.labelMedium,
+            color = if (ok) vitals.presence else vitals.warning,
+        )
     }
 }

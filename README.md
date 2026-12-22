@@ -102,9 +102,12 @@ app/src/main/java/com/example/
 
 ## Permissões
 
-O app declara apenas permissões normais de rede no `AndroidManifest.xml`:
+O app declara no `AndroidManifest.xml` apenas as permissões necessárias para manter a coleta MQTT ativa e contínua:
 
-- `android.permission.INTERNET`
-- `android.permission.ACCESS_NETWORK_STATE`
+- `android.permission.INTERNET` e `android.permission.ACCESS_NETWORK_STATE` — conexão com o broker MQTT.
+- `android.permission.FOREGROUND_SERVICE` e `android.permission.FOREGROUND_SERVICE_DATA_SYNC` — serviço em primeiro plano (`MqttMonitorService`) com notificação contínua.
+- `android.permission.WAKE_LOCK` — mantém a CPU ativa (*Partial WakeLock*) durante o monitoramento em segundo plano.
+- `android.permission.POST_NOTIFICATIONS` — exibe o status do serviço no Android 13+.
+- `android.permission.REQUEST_IGNORE_BATTERY_OPTIMIZATIONS` — permite solicitar a desativação da otimização de bateria com alerta ao abrir o app.
 
 Nenhuma permissão de armazenamento amplo é solicitada; a exportação CSV utiliza o compartilhamento nativo (`ACTION_SEND`).

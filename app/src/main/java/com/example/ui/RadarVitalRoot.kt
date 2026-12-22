@@ -1,15 +1,25 @@
 package com.example.ui
 
+import android.Manifest
 import android.content.Intent
+import android.os.Build
 import androidx.activity.compose.BackHandler
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.WindowInsets
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.navigationBars
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
 import androidx.compose.material.icons.Icons
@@ -17,10 +27,15 @@ import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Radar
 import androidx.compose.material.icons.outlined.Settings
 import androidx.compose.material.icons.outlined.ShowChart
+import androidx.compose.material.icons.rounded.BatteryAlert
+import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.History
 import androidx.compose.material.icons.rounded.Radar
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.ShowChart
+import androidx.compose.material.icons.rounded.WarningAmber
+import androidx.compose.material3.AlertDialog
+import androidx.compose.material3.Button
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -31,10 +46,14 @@ import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -42,16 +61,23 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
 import com.example.data.model.DayOfYearKey
 import com.example.data.model.MqttConnectionState
+import com.example.service.BackgroundPermissionsHelper
+import com.example.service.BackgroundStatus
+import com.example.service.MqttMonitorService
 import com.example.ui.screens.ChartsScreen
 import com.example.ui.screens.HistoryScreen
 import com.example.ui.screens.LiveScreen
 import com.example.ui.screens.SettingsScreen
 import com.example.ui.state.AppDestination
 import com.example.ui.state.MainViewModel
+import com.example.ui.theme.LocalVitalColors
 
 private data class NavItem(
     val destination: AppDestination,
@@ -74,6 +100,7 @@ fun RadarVitalRoot(
     modifier: Modifier = Modifier,
 ) {
     val context = LocalContext.current
+    val lifecycleOwner = LocalLifecycleOwner.current
     val snackbarHostState = remember { SnackbarHostState() }
 
     val selectedTab by viewModel.selectedTab.collectAsStateWithLifecycle()
@@ -85,6 +112,37 @@ fun RadarVitalRoot(
     val daySummaries by viewModel.daySummaries.collectAsStateWithLifecycle()
     val recentLogs by viewModel.recentLogs.collectAsStateWithLifecycle()
     val logTopicFilter by viewModel.logTopicFilter.collectAsStateWithLifecycle()
+    val isServiceRunning by MqttMonitorService.isRunning.collectAsStateWithLifecycle()
+
+    var backgroundStatus by remember { mutableStateOf(BackgroundPermissionsHelper.checkStatus(context)) }
+    var alertDismissed by remember { mutableStateOf(false) }
+
+    val notificationPermissionLauncher = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.RequestPermission(),
+    ) {
+        backgroundStatus = BackgroundPermissionsHelper.checkStatus(context)
+    }
+
+    // Re-check permissions & battery optimization whenever app returns to foreground
+    DisposableEffect(lifecycleOwner, context) {
+        val observer = LifecycleEventObserver { _, event ->
+            if (event == Lifecycle.Event.ON_RESUME) {
+                backgroundStatus = BackgroundPermissionsHelper.checkStatus(context)
+            }
+        }
+        lifecycleOwner.lifecycle.addObserver(observer)
+        onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+    }
+
+    // Automatically start Foreground Service when connected while app is visible
+    LaunchedEffect(connectionState) {
+        val isActive = connectionState is MqttConnectionState.Connected ||
+            connectionState is MqttConnectionState.Connecting ||
+            connectionState is MqttConnectionState.Reconnecting
+        if (isActive && lifecycleOwner.lifecycle.currentState.isAtLeast(Lifecycle.State.STARTED)) {
+            MqttMonitorService.start(context)
+        }
+    }
 
     LaunchedEffect(Unit) {
         viewModel.messages.collect { msg ->
@@ -101,6 +159,22 @@ fun RadarVitalRoot(
             }
             context.startActivity(Intent.createChooser(sendIntent, "Exportar $fileName"))
         }
+    }
+
+    // Startup AlertDialog when battery optimization is still enabled or notifications are denied
+    if (backgroundStatus.needsAttention && !alertDismissed) {
+        BackgroundAlertDialog(
+            status = backgroundStatus,
+            onRequestBatteryExemption = {
+                BackgroundPermissionsHelper.requestIgnoreBatteryOptimizations(context)
+            },
+            onRequestNotification = {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                }
+            },
+            onDismiss = { alertDismissed = true },
+        )
     }
 
     BackHandler(enabled = selectedTab != AppDestination.LIVE) {
@@ -184,8 +258,12 @@ fun RadarVitalRoot(
                             onOpenChartsToday = { viewModel.openChartsFor(DayOfYearKey.today()) },
                             onToggleConnection = {
                                 if (connectionState is MqttConnectionState.Connected) {
+                                    MqttMonitorService.stop(context)
                                     viewModel.disconnect()
                                 } else {
+                                    if (settings.isConfigured) {
+                                        MqttMonitorService.start(context)
+                                    }
                                     viewModel.connectCurrent()
                                 }
                             },
@@ -225,9 +303,31 @@ fun RadarVitalRoot(
                             connectionState = connectionState,
                             liveSnapshot = liveSnapshot,
                             totalSavedReadings = totalReadingsCount,
+                            backgroundStatus = backgroundStatus,
+                            isServiceRunning = isServiceRunning,
                             onSaveSettings = viewModel::saveSettings,
-                            onSaveAndConnect = viewModel::saveAndConnect,
-                            onDisconnect = viewModel::disconnect,
+                            onSaveAndConnect = { updated ->
+                                if (updated.isConfigured) {
+                                    MqttMonitorService.start(context)
+                                }
+                                viewModel.saveAndConnect(updated)
+                            },
+                            onDisconnect = {
+                                MqttMonitorService.stop(context)
+                                viewModel.disconnect()
+                            },
+                            onRequestBatteryExemption = {
+                                BackgroundPermissionsHelper.requestIgnoreBatteryOptimizations(context)
+                            },
+                            onRequestNotificationPermission = {
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                }
+                            },
+                            onToggleForegroundService = {
+                                if (isServiceRunning) MqttMonitorService.stop(context)
+                                else MqttMonitorService.start(context)
+                            },
                             onUpdateTheme = viewModel::updateTheme,
                             onClearAllData = viewModel::deleteAllData,
                             modifier = contentModifier,
@@ -236,5 +336,117 @@ fun RadarVitalRoot(
                 }
             }
         }
+    }
+}
+
+@Composable
+private fun BackgroundAlertDialog(
+    status: BackgroundStatus,
+    onRequestBatteryExemption: () -> Unit,
+    onRequestNotification: () -> Unit,
+    onDismiss: () -> Unit,
+) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        icon = {
+            Icon(
+                imageVector = Icons.Rounded.BatteryAlert,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(32.dp),
+            )
+        },
+        title = {
+            Text(text = "Manter monitoramento ativo")
+        },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                Text(
+                    text = "Para que o RadarVital continue recebendo e salvando dados do MR60BHA1 mesmo com a tela apagada, desative a otimização de bateria e permita notificações do serviço.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                Spacer(modifier = Modifier.height(2.dp))
+                PermissionStatusLine(
+                    label = "Foreground Service",
+                    ok = status.hasForegroundServicePermission,
+                    detail = if (status.hasForegroundServicePermission) "Liberado" else "Pendente",
+                )
+                PermissionStatusLine(
+                    label = "WakeLock (CPU ativa)",
+                    ok = status.hasWakeLockPermission,
+                    detail = if (status.hasWakeLockPermission) "Liberado" else "Pendente",
+                )
+                PermissionStatusLine(
+                    label = "Otimização de bateria",
+                    ok = status.isIgnoringBatteryOptimizations,
+                    detail = if (status.isIgnoringBatteryOptimizations) "Desativada" else "Ativa",
+                )
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                    PermissionStatusLine(
+                        label = "Notificações do serviço",
+                        ok = status.hasNotificationPermission,
+                        detail = if (status.hasNotificationPermission) "Permitida" else "Pendente",
+                    )
+                }
+            }
+        },
+        confirmButton = {
+            if (!status.isIgnoringBatteryOptimizations) {
+                Button(
+                    onClick = onRequestBatteryExemption,
+                    modifier = Modifier.testTag("battery_alert_confirm_button"),
+                ) {
+                    Text("Desativar otimização")
+                }
+            } else {
+                Button(
+                    onClick = onRequestNotification,
+                    modifier = Modifier.testTag("notification_alert_confirm_button"),
+                ) {
+                    Text("Permitir notificações")
+                }
+            }
+        },
+        dismissButton = {
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.testTag("battery_alert_dismiss_button"),
+            ) {
+                Text("Agora não")
+            }
+        },
+    )
+}
+
+@Composable
+private fun PermissionStatusLine(
+    label: String,
+    ok: Boolean,
+    detail: String,
+) {
+    val vitals = LocalVitalColors.current
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.fillMaxWidth(),
+    ) {
+        Icon(
+            imageVector = if (ok) Icons.Rounded.CheckCircle else Icons.Rounded.WarningAmber,
+            contentDescription = null,
+            tint = if (ok) vitals.presence else vitals.warning,
+            modifier = Modifier.size(18.dp),
+        )
+        Text(
+            text = label,
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(1f),
+        )
+        Text(
+            text = detail,
+            style = MaterialTheme.typography.labelSmall,
+            color = if (ok) vitals.presence else vitals.warning,
+        )
     }
 }
