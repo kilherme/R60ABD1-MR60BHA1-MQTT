@@ -43,8 +43,17 @@ class MqttMonitorService : Service() {
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
+        if (intent?.action == ACTION_DISMISS_ALERT) {
+            val app = application as RadarVitalApp
+            app.telemetryRepository.dismissAlert()
+            if (!_isRunning.value) {
+                stopSelf()
+            }
+            return START_NOT_STICKY
+        }
         if (intent?.action == ACTION_STOP) {
             val app = application as RadarVitalApp
+            app.telemetryRepository.dismissAlert()
             app.telemetryRepository.disconnect()
             stopMonitoringAndSelf()
             return START_NOT_STICKY
@@ -200,6 +209,7 @@ class MqttMonitorService : Service() {
         private const val CHANNEL_ID = "radar_vital_monitor"
         private const val NOTIFICATION_ID = 1001
         const val ACTION_STOP = "com.example.service.ACTION_STOP_MQTT_MONITOR"
+        const val ACTION_DISMISS_ALERT = "com.example.service.ACTION_DISMISS_VITAL_ALERT"
 
         private val _isRunning = MutableStateFlow(false)
         val isRunning: StateFlow<Boolean> = _isRunning.asStateFlow()

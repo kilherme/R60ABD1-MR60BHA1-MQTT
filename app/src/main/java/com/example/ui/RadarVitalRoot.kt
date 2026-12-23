@@ -9,6 +9,7 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -22,6 +23,7 @@ import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.layout.windowInsetsPadding
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.outlined.History
 import androidx.compose.material.icons.outlined.Radar
@@ -30,6 +32,7 @@ import androidx.compose.material.icons.outlined.ShowChart
 import androidx.compose.material.icons.rounded.BatteryAlert
 import androidx.compose.material.icons.rounded.CheckCircle
 import androidx.compose.material.icons.rounded.History
+import androidx.compose.material.icons.rounded.NotificationsActive
 import androidx.compose.material.icons.rounded.Radar
 import androidx.compose.material.icons.rounded.Settings
 import androidx.compose.material.icons.rounded.ShowChart
@@ -45,6 +48,7 @@ import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
+import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
@@ -66,6 +70,7 @@ import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.example.R
+import com.example.data.model.ActiveVitalAlert
 import com.example.data.model.DayOfYearKey
 import com.example.data.model.MqttConnectionState
 import com.example.service.BackgroundPermissionsHelper
@@ -112,6 +117,7 @@ fun RadarVitalRoot(
     val daySummaries by viewModel.daySummaries.collectAsStateWithLifecycle()
     val recentLogs by viewModel.recentLogs.collectAsStateWithLifecycle()
     val logTopicFilter by viewModel.logTopicFilter.collectAsStateWithLifecycle()
+    val activeAlert by viewModel.activeAlert.collectAsStateWithLifecycle()
     val isServiceRunning by MqttMonitorService.isRunning.collectAsStateWithLifecycle()
 
     var backgroundStatus by remember { mutableStateOf(BackgroundPermissionsHelper.checkStatus(context)) }
@@ -243,95 +249,114 @@ fun RadarVitalRoot(
                     }
                 }
 
-                Box(
-                    contentAlignment = Alignment.TopCenter,
+                Column(
+                    horizontalAlignment = Alignment.CenterHorizontally,
                     modifier = Modifier.fillMaxSize(),
                 ) {
                     val contentModifier = Modifier.widthIn(max = 780.dp)
-                    when (selectedTab) {
-                        AppDestination.LIVE -> LiveScreen(
-                            snapshot = liveSnapshot,
-                            connectionState = connectionState,
-                            settings = settings,
-                            totalSavedReadings = totalReadingsCount,
-                            onOpenSettings = { viewModel.selectTab(AppDestination.SETTINGS) },
-                            onOpenChartsToday = { viewModel.openChartsFor(DayOfYearKey.today()) },
-                            onToggleConnection = {
-                                if (connectionState is MqttConnectionState.Connected) {
-                                    MqttMonitorService.stop(context)
-                                    viewModel.disconnect()
-                                } else {
-                                    if (settings.isConfigured) {
+                    activeAlert?.let { alert ->
+                        ActiveVitalAlertBanner(
+                            alert = alert,
+                            onDismiss = viewModel::dismissAlert,
+                            modifier = contentModifier.padding(start = 16.dp, end = 16.dp, top = 10.dp),
+                        )
+                    }
+                    Box(
+                        contentAlignment = Alignment.TopCenter,
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .weight(1f),
+                    ) {
+                        when (selectedTab) {
+                            AppDestination.LIVE -> LiveScreen(
+                                snapshot = liveSnapshot,
+                                connectionState = connectionState,
+                                settings = settings,
+                                totalSavedReadings = totalReadingsCount,
+                                onOpenSettings = { viewModel.selectTab(AppDestination.SETTINGS) },
+                                onOpenChartsToday = { viewModel.openChartsFor(DayOfYearKey.today()) },
+                                onToggleConnection = {
+                                    if (connectionState is MqttConnectionState.Connected) {
+                                        MqttMonitorService.stop(context)
+                                        viewModel.disconnect()
+                                    } else {
+                                        if (settings.isConfigured) {
+                                            MqttMonitorService.start(context)
+                                        }
+                                        viewModel.connectCurrent()
+                                    }
+                                },
+                                modifier = contentModifier,
+                            )
+
+                            AppDestination.CHARTS -> ChartsScreen(
+                                state = chartsUiState,
+                                alertSettings = settings.alertSettings,
+                                onShiftDay = viewModel::shiftChartDay,
+                                onSelectDay = viewModel::selectChartDay,
+                                onSetStartHour = viewModel::setStartHour,
+                                onSetEndHour = viewModel::setEndHour,
+                                onSetHourRange = viewModel::setHourRange,
+                                onSelectWindowDuration = viewModel::selectWindowDuration,
+                                onExportCsv = viewModel::exportCsv,
+                                onOpenSettings = { viewModel.selectTab(AppDestination.SETTINGS) },
+                                modifier = contentModifier,
+                            )
+
+                            AppDestination.HISTORY -> HistoryScreen(
+                                daySummaries = daySummaries,
+                                recentLogs = recentLogs,
+                                selectedTopicFilter = logTopicFilter,
+                                onSelectTopicFilter = viewModel::setLogTopicFilter,
+                                onOpenPeriodCharts = { day, block ->
+                                    if (block == 0) viewModel.openChartsFor(day, 0, 12)
+                                    else viewModel.openChartsFor(day, 12, 24)
+                                },
+                                onExportDay = viewModel::exportCsv,
+                                onDeleteDay = viewModel::deleteDay,
+                                onOpenSettings = { viewModel.selectTab(AppDestination.SETTINGS) },
+                                modifier = contentModifier,
+                            )
+
+                            AppDestination.SETTINGS -> SettingsScreen(
+                                settings = settings,
+                                connectionState = connectionState,
+                                liveSnapshot = liveSnapshot,
+                                totalSavedReadings = totalReadingsCount,
+                                backgroundStatus = backgroundStatus,
+                                isServiceRunning = isServiceRunning,
+                                activeAlert = activeAlert,
+                                onSaveSettings = viewModel::saveSettings,
+                                onSaveAndConnect = { updated ->
+                                    if (updated.isConfigured) {
                                         MqttMonitorService.start(context)
                                     }
-                                    viewModel.connectCurrent()
-                                }
-                            },
-                            modifier = contentModifier,
-                        )
-
-                        AppDestination.CHARTS -> ChartsScreen(
-                            state = chartsUiState,
-                            onShiftDay = viewModel::shiftChartDay,
-                            onSelectDay = viewModel::selectChartDay,
-                            onSetStartHour = viewModel::setStartHour,
-                            onSetEndHour = viewModel::setEndHour,
-                            onSetHourRange = viewModel::setHourRange,
-                            onSelectWindowDuration = viewModel::selectWindowDuration,
-                            onExportCsv = viewModel::exportCsv,
-                            onOpenSettings = { viewModel.selectTab(AppDestination.SETTINGS) },
-                            modifier = contentModifier,
-                        )
-
-                        AppDestination.HISTORY -> HistoryScreen(
-                            daySummaries = daySummaries,
-                            recentLogs = recentLogs,
-                            selectedTopicFilter = logTopicFilter,
-                            onSelectTopicFilter = viewModel::setLogTopicFilter,
-                            onOpenPeriodCharts = { day, block ->
-                                if (block == 0) viewModel.openChartsFor(day, 0, 12)
-                                else viewModel.openChartsFor(day, 12, 24)
-                            },
-                            onExportDay = viewModel::exportCsv,
-                            onDeleteDay = viewModel::deleteDay,
-                            onOpenSettings = { viewModel.selectTab(AppDestination.SETTINGS) },
-                            modifier = contentModifier,
-                        )
-
-                        AppDestination.SETTINGS -> SettingsScreen(
-                            settings = settings,
-                            connectionState = connectionState,
-                            liveSnapshot = liveSnapshot,
-                            totalSavedReadings = totalReadingsCount,
-                            backgroundStatus = backgroundStatus,
-                            isServiceRunning = isServiceRunning,
-                            onSaveSettings = viewModel::saveSettings,
-                            onSaveAndConnect = { updated ->
-                                if (updated.isConfigured) {
-                                    MqttMonitorService.start(context)
-                                }
-                                viewModel.saveAndConnect(updated)
-                            },
-                            onDisconnect = {
-                                MqttMonitorService.stop(context)
-                                viewModel.disconnect()
-                            },
-                            onRequestBatteryExemption = {
-                                BackgroundPermissionsHelper.requestIgnoreBatteryOptimizations(context)
-                            },
-                            onRequestNotificationPermission = {
-                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                    notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
-                                }
-                            },
-                            onToggleForegroundService = {
-                                if (isServiceRunning) MqttMonitorService.stop(context)
-                                else MqttMonitorService.start(context)
-                            },
-                            onUpdateTheme = viewModel::updateTheme,
-                            onClearAllData = viewModel::deleteAllData,
-                            modifier = contentModifier,
-                        )
+                                    viewModel.saveAndConnect(updated)
+                                },
+                                onSaveAlertSettings = viewModel::saveAlertSettings,
+                                onTriggerTestAlert = viewModel::triggerTestAlert,
+                                onDismissAlert = viewModel::dismissAlert,
+                                onDisconnect = {
+                                    MqttMonitorService.stop(context)
+                                    viewModel.disconnect()
+                                },
+                                onRequestBatteryExemption = {
+                                    BackgroundPermissionsHelper.requestIgnoreBatteryOptimizations(context)
+                                },
+                                onRequestNotificationPermission = {
+                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                        notificationPermissionLauncher.launch(Manifest.permission.POST_NOTIFICATIONS)
+                                    }
+                                },
+                                onToggleForegroundService = {
+                                    if (isServiceRunning) MqttMonitorService.stop(context)
+                                    else MqttMonitorService.start(context)
+                                },
+                                onUpdateTheme = viewModel::updateTheme,
+                                onClearAllData = viewModel::deleteAllData,
+                                modifier = contentModifier,
+                            )
+                        }
                     }
                 }
             }
@@ -448,5 +473,53 @@ private fun PermissionStatusLine(
             style = MaterialTheme.typography.labelSmall,
             color = if (ok) vitals.presence else vitals.warning,
         )
+    }
+}
+
+@Composable
+private fun ActiveVitalAlertBanner(
+    alert: ActiveVitalAlert,
+    onDismiss: () -> Unit,
+    modifier: Modifier = Modifier,
+) {
+    Surface(
+        shape = RoundedCornerShape(18.dp),
+        color = MaterialTheme.colorScheme.error.copy(alpha = 0.16f),
+        border = BorderStroke(1.dp, MaterialTheme.colorScheme.error.copy(alpha = 0.55f)),
+        modifier = modifier.fillMaxWidth(),
+    ) {
+        Row(
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(10.dp),
+            modifier = Modifier.padding(horizontal = 14.dp, vertical = 10.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Rounded.NotificationsActive,
+                contentDescription = null,
+                tint = MaterialTheme.colorScheme.error,
+                modifier = Modifier.size(22.dp),
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = alert.titlePt,
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+                Text(
+                    text = alert.messagePt,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurface,
+                )
+            }
+            TextButton(
+                onClick = onDismiss,
+                modifier = Modifier.testTag("dismiss_active_alert_button"),
+            ) {
+                Text(
+                    text = if (alert.isAlarmPlaying) "Silenciar" else "OK",
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+        }
     }
 }

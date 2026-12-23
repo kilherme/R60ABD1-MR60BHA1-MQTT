@@ -26,6 +26,7 @@ import androidx.compose.material.icons.rounded.DeleteForever
 import androidx.compose.material.icons.rounded.Link
 import androidx.compose.material.icons.rounded.LinkOff
 import androidx.compose.material.icons.rounded.NotificationsActive
+import androidx.compose.material.icons.rounded.NotificationsOff
 import androidx.compose.material.icons.rounded.Palette
 import androidx.compose.material.icons.rounded.Router
 import androidx.compose.material.icons.rounded.Save
@@ -69,12 +70,15 @@ import androidx.compose.ui.text.input.VisualTransformation
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.example.R
+import com.example.data.model.ActiveVitalAlert
+import com.example.data.model.AlertAction
 import com.example.data.model.LiveSensorSnapshot
 import com.example.data.model.MqttConnectionState
 import com.example.data.model.MqttProtocol
 import com.example.data.model.MqttSettings
 import com.example.data.model.MqttTopics
 import com.example.data.model.ThemePreference
+import com.example.data.model.VitalAlertSettings
 import com.example.service.BackgroundStatus
 import com.example.ui.components.ConnectionStatusPill
 import com.example.ui.theme.LocalVitalColors
@@ -88,8 +92,12 @@ fun SettingsScreen(
     totalSavedReadings: Int,
     backgroundStatus: BackgroundStatus,
     isServiceRunning: Boolean,
+    activeAlert: ActiveVitalAlert?,
     onSaveSettings: (MqttSettings) -> Unit,
     onSaveAndConnect: (MqttSettings) -> Unit,
+    onSaveAlertSettings: (VitalAlertSettings) -> Unit,
+    onTriggerTestAlert: (VitalAlertSettings) -> Unit,
+    onDismissAlert: () -> Unit,
     onDisconnect: () -> Unit,
     onRequestBatteryExemption: () -> Unit,
     onRequestNotificationPermission: () -> Unit,
@@ -114,6 +122,15 @@ fun SettingsScreen(
     var showClearDialog by remember { mutableStateOf(false) }
     var syncedFromStore by remember { mutableStateOf(false) }
 
+    var alertEnabled by remember { mutableStateOf(settings.alertSettings.enabled) }
+    var hrMinText by remember { mutableStateOf(formatLimitInput(settings.alertSettings.hrMin)) }
+    var hrMaxText by remember { mutableStateOf(formatLimitInput(settings.alertSettings.hrMax)) }
+    var brMinText by remember { mutableStateOf(formatLimitInput(settings.alertSettings.brMin)) }
+    var brMaxText by remember { mutableStateOf(formatLimitInput(settings.alertSettings.brMax)) }
+    var consecutiveText by remember { mutableStateOf(settings.alertSettings.consecutiveThreshold.toString()) }
+    var alertAction by remember { mutableStateOf(settings.alertSettings.action) }
+    var alertSynced by remember { mutableStateOf(false) }
+
     LaunchedEffect(settings) {
         if (!syncedFromStore && (settings.host.isNotEmpty() || settings.clientId.isNotEmpty())) {
             protocol = settings.protocol
@@ -129,7 +146,27 @@ fun SettingsScreen(
             retentionDaysText = settings.retentionDays.toString()
             syncedFromStore = true
         }
+        if (!alertSynced && settings.clientId.isNotEmpty()) {
+            alertEnabled = settings.alertSettings.enabled
+            hrMinText = formatLimitInput(settings.alertSettings.hrMin)
+            hrMaxText = formatLimitInput(settings.alertSettings.hrMax)
+            brMinText = formatLimitInput(settings.alertSettings.brMin)
+            brMaxText = formatLimitInput(settings.alertSettings.brMax)
+            consecutiveText = settings.alertSettings.consecutiveThreshold.toString()
+            alertAction = settings.alertSettings.action
+            alertSynced = true
+        }
     }
+
+    fun buildEditedAlertSettings(): VitalAlertSettings = VitalAlertSettings(
+        enabled = alertEnabled,
+        hrMin = hrMinText.replace(',', '.').toFloatOrNull()?.coerceIn(1f, 300f) ?: 50f,
+        hrMax = hrMaxText.replace(',', '.').toFloatOrNull()?.coerceIn(1f, 300f) ?: 120f,
+        brMin = brMinText.replace(',', '.').toFloatOrNull()?.coerceIn(1f, 120f) ?: 10f,
+        brMax = brMaxText.replace(',', '.').toFloatOrNull()?.coerceIn(1f, 120f) ?: 24f,
+        consecutiveThreshold = consecutiveText.toIntOrNull()?.coerceIn(1, 200) ?: 5,
+        action = alertAction,
+    )
 
     fun buildEditedSettings(): MqttSettings = settings.copy(
         protocol = protocol,
@@ -143,6 +180,7 @@ fun SettingsScreen(
         keepAliveSeconds = keepAliveText.toIntOrNull()?.coerceIn(10, 300) ?: 30,
         saveIntervalSeconds = saveIntervalText.toIntOrNull()?.coerceIn(0, 300) ?: 0,
         retentionDays = retentionDaysText.toIntOrNull()?.coerceIn(7, 730) ?: 365,
+        alertSettings = buildEditedAlertSettings(),
     )
 
     if (showClearDialog) {
@@ -488,6 +526,187 @@ fun SettingsScreen(
             }
         }
 
+        // Vital Limits & Alarm Card
+        item {
+            val editedAlerts = buildEditedAlertSettings()
+            val invalidHr = editedAlerts.hrMin >= editedAlerts.hrMax
+            val invalidBr = editedAlerts.brMin >= editedAlerts.brMax
+
+            Surface(
+                shape = RoundedCornerShape(22.dp),
+                color = MaterialTheme.colorScheme.surfaceContainerLow,
+                border = BorderStroke(1.dp, MaterialTheme.colorScheme.outlineVariant),
+                modifier = Modifier.fillMaxWidth(),
+            ) {
+                Column(
+                    verticalArrangement = Arrangement.spacedBy(12.dp),
+                    modifier = Modifier.padding(16.dp),
+                ) {
+                    Row(
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        modifier = Modifier.fillMaxWidth(),
+                    ) {
+                        Row(
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp),
+                            modifier = Modifier.weight(1f),
+                        ) {
+                            Icon(
+                                Icons.Rounded.NotificationsActive,
+                                contentDescription = null,
+                                tint = MaterialTheme.colorScheme.primary,
+                            )
+                            Column {
+                                Text("Limites e alarmes", style = MaterialTheme.typography.titleMedium)
+                                Text(
+                                    "Batimentos e respiração fora do intervalo",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                        Switch(
+                            checked = alertEnabled,
+                            onCheckedChange = { alertEnabled = it },
+                            modifier = Modifier.testTag("alerts_enabled_switch"),
+                        )
+                    }
+
+                    Text(
+                        text = "Batimentos (bpm)",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = vitals.heart,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        OutlinedTextField(
+                            value = hrMinText,
+                            onValueChange = { hrMinText = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' }.take(5) },
+                            label = { Text("Mínimo") },
+                            singleLine = true,
+                            isError = invalidHr,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("alert_hr_min_input"),
+                        )
+                        OutlinedTextField(
+                            value = hrMaxText,
+                            onValueChange = { hrMaxText = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' }.take(5) },
+                            label = { Text("Máximo") },
+                            singleLine = true,
+                            isError = invalidHr,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("alert_hr_max_input"),
+                        )
+                    }
+
+                    Text(
+                        text = "Respiração (rpm)",
+                        style = MaterialTheme.typography.titleSmall,
+                        color = vitals.breath,
+                    )
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        OutlinedTextField(
+                            value = brMinText,
+                            onValueChange = { brMinText = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' }.take(5) },
+                            label = { Text("Mínimo") },
+                            singleLine = true,
+                            isError = invalidBr,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("alert_br_min_input"),
+                        )
+                        OutlinedTextField(
+                            value = brMaxText,
+                            onValueChange = { brMaxText = it.filter { ch -> ch.isDigit() || ch == '.' || ch == ',' }.take(5) },
+                            label = { Text("Máximo") },
+                            singleLine = true,
+                            isError = invalidBr,
+                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("alert_br_max_input"),
+                        )
+                    }
+
+                    if (invalidHr || invalidBr) {
+                        Text(
+                            text = "O valor mínimo deve ser menor que o máximo.",
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.error,
+                        )
+                    }
+
+                    OutlinedTextField(
+                        value = consecutiveText,
+                        onValueChange = { consecutiveText = it.filter { ch -> ch.isDigit() }.take(3) },
+                        label = { Text("Leituras seguidas fora do intervalo (X)") },
+                        supportingText = { Text("Ignora leituras zeradas quando não há alvo") },
+                        singleLine = true,
+                        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .testTag("alert_consecutive_input"),
+                    )
+
+                    Text("Ação ao disparar", style = MaterialTheme.typography.titleSmall)
+                    SingleChoiceSegmentedButtonRow(modifier = Modifier.fillMaxWidth()) {
+                        AlertAction.entries.forEachIndexed { idx, action ->
+                            SegmentedButton(
+                                selected = alertAction == action,
+                                onClick = { alertAction = action },
+                                shape = SegmentedButtonDefaults.itemShape(index = idx, count = AlertAction.entries.size),
+                                modifier = Modifier.testTag("alert_action_${action.key}_btn"),
+                            ) {
+                                Text(
+                                    text = action.labelPt,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                )
+                            }
+                        }
+                    }
+
+                    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                        Button(
+                            onClick = { onSaveAlertSettings(editedAlerts) },
+                            enabled = !invalidHr && !invalidBr,
+                            modifier = Modifier
+                                .weight(1f)
+                                .testTag("save_alerts_button"),
+                        ) {
+                            Icon(Icons.Rounded.Save, contentDescription = null, modifier = Modifier.size(18.dp))
+                            Spacer(modifier = Modifier.width(6.dp))
+                            Text("Salvar alertas", maxLines = 1)
+                        }
+                        if (activeAlert != null) {
+                            OutlinedButton(
+                                onClick = onDismissAlert,
+                                colors = ButtonDefaults.outlinedButtonColors(contentColor = MaterialTheme.colorScheme.error),
+                                modifier = Modifier.testTag("stop_alert_button"),
+                            ) {
+                                Icon(Icons.Rounded.NotificationsOff, contentDescription = null, modifier = Modifier.size(18.dp))
+                                Spacer(modifier = Modifier.width(6.dp))
+                                Text("Silenciar", maxLines = 1)
+                            }
+                        } else {
+                            OutlinedButton(
+                                onClick = { onTriggerTestAlert(editedAlerts) },
+                                enabled = !invalidHr && !invalidBr,
+                                modifier = Modifier.testTag("test_alert_button"),
+                            ) {
+                                Text("Testar", maxLines = 1)
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
         // Background Monitoring Card (Foreground Service, WakeLock, Battery Optimization)
         item {
             Surface(
@@ -689,3 +908,7 @@ private fun BackgroundStatusRow(
         )
     }
 }
+
+private fun formatLimitInput(value: Float): String =
+    if (value == value.toInt().toFloat()) value.toInt().toString()
+    else value.toString()

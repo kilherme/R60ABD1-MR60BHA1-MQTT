@@ -5,12 +5,15 @@ import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.Preferences
 import androidx.datastore.preferences.core.booleanPreferencesKey
 import androidx.datastore.preferences.core.edit
+import androidx.datastore.preferences.core.floatPreferencesKey
 import androidx.datastore.preferences.core.intPreferencesKey
 import androidx.datastore.preferences.core.stringPreferencesKey
 import androidx.datastore.preferences.preferencesDataStore
+import com.example.data.model.AlertAction
 import com.example.data.model.MqttProtocol
 import com.example.data.model.MqttSettings
 import com.example.data.model.ThemePreference
+import com.example.data.model.VitalAlertSettings
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 import java.util.UUID
@@ -32,6 +35,14 @@ class SettingsRepository(private val context: Context) {
         val SAVE_INTERVAL_SEC = intPreferencesKey("save_interval_seconds")
         val RETENTION_DAYS = intPreferencesKey("retention_days")
         val THEME = stringPreferencesKey("theme_preference")
+
+        val ALERT_ENABLED = booleanPreferencesKey("alert_enabled")
+        val ALERT_HR_MIN = floatPreferencesKey("alert_hr_min")
+        val ALERT_HR_MAX = floatPreferencesKey("alert_hr_max")
+        val ALERT_BR_MIN = floatPreferencesKey("alert_br_min")
+        val ALERT_BR_MAX = floatPreferencesKey("alert_br_max")
+        val ALERT_CONSECUTIVE = intPreferencesKey("alert_consecutive_readings")
+        val ALERT_ACTION = stringPreferencesKey("alert_action")
     }
 
     val settingsFlow: Flow<MqttSettings> = context.dataStore.data.map { prefs ->
@@ -49,6 +60,15 @@ class SettingsRepository(private val context: Context) {
             saveIntervalSeconds = (prefs[Keys.SAVE_INTERVAL_SEC] ?: 0).coerceIn(0, 300),
             retentionDays = (prefs[Keys.RETENTION_DAYS] ?: 365).coerceIn(7, 730),
             themePreference = ThemePreference.fromKey(prefs[Keys.THEME] ?: ThemePreference.DARK.key),
+            alertSettings = VitalAlertSettings(
+                enabled = prefs[Keys.ALERT_ENABLED] ?: false,
+                hrMin = prefs[Keys.ALERT_HR_MIN] ?: 50f,
+                hrMax = prefs[Keys.ALERT_HR_MAX] ?: 120f,
+                brMin = prefs[Keys.ALERT_BR_MIN] ?: 10f,
+                brMax = prefs[Keys.ALERT_BR_MAX] ?: 24f,
+                consecutiveThreshold = (prefs[Keys.ALERT_CONSECUTIVE] ?: 5).coerceIn(1, 200),
+                action = AlertAction.fromKey(prefs[Keys.ALERT_ACTION] ?: AlertAction.BOTH.key),
+            ),
         )
     }
 
@@ -66,6 +86,25 @@ class SettingsRepository(private val context: Context) {
             prefs[Keys.SAVE_INTERVAL_SEC] = settings.saveIntervalSeconds.coerceIn(0, 300)
             prefs[Keys.RETENTION_DAYS] = settings.retentionDays.coerceIn(7, 730)
             prefs[Keys.THEME] = settings.themePreference.key
+            prefs[Keys.ALERT_ENABLED] = settings.alertSettings.enabled
+            prefs[Keys.ALERT_HR_MIN] = settings.alertSettings.hrMin
+            prefs[Keys.ALERT_HR_MAX] = settings.alertSettings.hrMax
+            prefs[Keys.ALERT_BR_MIN] = settings.alertSettings.brMin
+            prefs[Keys.ALERT_BR_MAX] = settings.alertSettings.brMax
+            prefs[Keys.ALERT_CONSECUTIVE] = settings.alertSettings.consecutiveThreshold.coerceIn(1, 200)
+            prefs[Keys.ALERT_ACTION] = settings.alertSettings.action.key
+        }
+    }
+
+    suspend fun saveAlertSettings(alertSettings: VitalAlertSettings) {
+        context.dataStore.edit { prefs ->
+            prefs[Keys.ALERT_ENABLED] = alertSettings.enabled
+            prefs[Keys.ALERT_HR_MIN] = alertSettings.hrMin
+            prefs[Keys.ALERT_HR_MAX] = alertSettings.hrMax
+            prefs[Keys.ALERT_BR_MIN] = alertSettings.brMin
+            prefs[Keys.ALERT_BR_MAX] = alertSettings.brMax
+            prefs[Keys.ALERT_CONSECUTIVE] = alertSettings.consecutiveThreshold.coerceIn(1, 200)
+            prefs[Keys.ALERT_ACTION] = alertSettings.action.key
         }
     }
 

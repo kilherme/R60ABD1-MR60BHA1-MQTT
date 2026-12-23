@@ -503,6 +503,7 @@ fun PresenceTimelineCard(
     accent: Color,
     points: List<ChartPoint>,
     presencePercent: Float?,
+    absenceCount: Int?,
     windowStartMs: Long,
     windowEndMs: Long,
     modifier: Modifier = Modifier,
@@ -561,7 +562,35 @@ fun PresenceTimelineCard(
                 )
             }
 
-            Spacer(modifier = Modifier.height(14.dp))
+            Spacer(modifier = Modifier.height(10.dp))
+
+            val exitsText = when (absenceCount) {
+                null -> "—"
+                1 -> "1 saída"
+                else -> "$absenceCount saídas"
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clip(RoundedCornerShape(10.dp))
+                    .background(vitals.chartTrack)
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+            ) {
+                Text(
+                    text = "Saídas do cômodo (sem presença)",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = onSurfaceVariant,
+                )
+                Text(
+                    text = exitsText,
+                    style = MaterialTheme.typography.labelMedium.copy(fontFamily = MonoFontFamily),
+                    color = if ((absenceCount ?: 0) > 0) vitals.warning else MaterialTheme.colorScheme.onSurface,
+                )
+            }
+
+            Spacer(modifier = Modifier.height(12.dp))
 
             val xSpan = (windowEndMs - windowStartMs).coerceAtLeast(1L).toFloat()
             Canvas(

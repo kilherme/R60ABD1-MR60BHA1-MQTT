@@ -76,6 +76,58 @@ enum class ThemePreference(val key: String, val labelPt: String) {
     }
 }
 
+enum class AlertAction(val key: String, val labelPt: String) {
+    NOTIFICATION("notification", "Notificação"),
+    ALARM("alarm", "Alarme"),
+    BOTH("both", "Ambos");
+
+    companion object {
+        fun fromKey(key: String): AlertAction =
+            entries.firstOrNull { it.key == key } ?: BOTH
+    }
+}
+
+data class VitalAlertSettings(
+    val enabled: Boolean = false,
+    val hrMin: Float = 50f,
+    val hrMax: Float = 120f,
+    val brMin: Float = 10f,
+    val brMax: Float = 24f,
+    val consecutiveThreshold: Int = 5,
+    val action: AlertAction = AlertAction.BOTH,
+)
+
+data class ActiveVitalAlert(
+    val metric: SensorMetric,
+    val value: Float,
+    val minLimit: Float,
+    val maxLimit: Float,
+    val outOfRangeCount: Int,
+    val timestampMs: Long,
+    val isAlarmPlaying: Boolean,
+    val isTest: Boolean = false,
+) {
+    val titlePt: String
+        get() = if (isTest) {
+            "Teste de alerta · ${metric.labelPt}"
+        } else {
+            "Alerta: ${metric.labelPt} fora do limite"
+        }
+
+    val messagePt: String
+        get() = if (isTest) {
+            "Simulação de ${outOfRangeCount} leituras fora de ${formatLimit(minLimit)}–${formatLimit(maxLimit)} ${metric.unit}."
+        } else {
+            "${metric.labelPt} em ${formatLimit(value)} ${metric.unit} " +
+                "(limite ${formatLimit(minLimit)}–${formatLimit(maxLimit)} ${metric.unit}) · " +
+                "$outOfRangeCount leituras seguidas."
+        }
+
+    private fun formatLimit(v: Float): String =
+        if (v == v.toInt().toFloat()) v.toInt().toString()
+        else String.format(Locale("pt", "BR"), "%.1f", v)
+}
+
 data class MqttSettings(
     val protocol: MqttProtocol = MqttProtocol.TCP,
     val host: String = "",
@@ -89,6 +141,7 @@ data class MqttSettings(
     val saveIntervalSeconds: Int = 0,
     val retentionDays: Int = 365,
     val themePreference: ThemePreference = ThemePreference.DARK,
+    val alertSettings: VitalAlertSettings = VitalAlertSettings(),
 ) {
     val serverUri: String
         get() {
@@ -314,6 +367,7 @@ data class ChartsUiState(
     val positionTrail: List<Pair<Float, Float>> = emptyList(),
     val totalWindowReadings: Int = 0,
     val presencePercent: Float? = null,
+    val absenceCount: Int? = null,
     val isLoading: Boolean = false,
 ) {
     val spanHours: Int

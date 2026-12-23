@@ -333,7 +333,7 @@ fun LiveScreen(
                             .weight(1f)
                             .testTag("live_open_charts_button"),
                     ) {
-                        Text("Gráficos 12h")
+                        Text("Gráficos")
                     }
                 }
             }
@@ -345,11 +345,21 @@ fun LiveScreen(
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 modifier = Modifier.fillMaxWidth(),
             ) {
+                val hrSubtitle = if (settings.alertSettings.enabled) {
+                    "Limite ${settings.alertSettings.hrMin.toInt()}–${settings.alertSettings.hrMax.toInt()} bpm"
+                } else {
+                    MqttTopics.HEART_RATE
+                }
+                val brSubtitle = if (settings.alertSettings.enabled) {
+                    "Limite ${settings.alertSettings.brMin.toInt()}–${settings.alertSettings.brMax.toInt()} rpm"
+                } else {
+                    MqttTopics.BREATHING
+                }
                 VitalMetricCard(
                     title = stringResource(R.string.metric_heart_rate),
                     valueText = snapshot.heartRate?.toInt()?.toString() ?: "—",
                     unit = stringResource(R.string.unit_bpm),
-                    subtitle = MqttTopics.HEART_RATE,
+                    subtitle = hrSubtitle,
                     accent = vitals.heart,
                     icon = Icons.Rounded.Favorite,
                     sparklineValues = snapshot.recentHeartRates,
@@ -360,7 +370,7 @@ fun LiveScreen(
                     title = stringResource(R.string.metric_breathing),
                     valueText = snapshot.breathingRate?.let { String.format(Locale("pt", "BR"), "%.0f", it) } ?: "—",
                     unit = stringResource(R.string.unit_rpm),
-                    subtitle = MqttTopics.BREATHING,
+                    subtitle = brSubtitle,
                     accent = vitals.breath,
                     icon = Icons.Rounded.Air,
                     sparklineValues = snapshot.recentBreathingRates,

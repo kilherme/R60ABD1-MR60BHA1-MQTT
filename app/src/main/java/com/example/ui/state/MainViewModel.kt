@@ -4,6 +4,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
 import com.example.data.local.SensorReadingEntity
+import com.example.data.model.ActiveVitalAlert
 import com.example.data.model.ChartPoint
 import com.example.data.model.ChartWindowDuration
 import com.example.data.model.ChartsUiState
@@ -14,6 +15,7 @@ import com.example.data.model.MqttConnectionState
 import com.example.data.model.MqttSettings
 import com.example.data.model.SensorMetric
 import com.example.data.model.ThemePreference
+import com.example.data.model.VitalAlertSettings
 import com.example.data.repository.TelemetryRepository
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableSharedFlow
@@ -53,6 +55,7 @@ class MainViewModel(
 
     val connectionState: StateFlow<MqttConnectionState> = repository.connectionState
     val liveSnapshot: StateFlow<LiveSensorSnapshot> = repository.liveSnapshot
+    val activeAlert: StateFlow<ActiveVitalAlert?> = repository.activeAlert
 
     val settings: StateFlow<MqttSettings> = repository.settingsFlow
         .stateIn(
@@ -237,6 +240,29 @@ class MainViewModel(
         }
     }
 
+    fun saveAlertSettings(alertSettings: VitalAlertSettings) {
+        if (alertSettings.hrMin >= alertSettings.hrMax) {
+            _messages.tryEmit("Batimentos: o valor mínimo deve ser menor que o máximo.")
+            return
+        }
+        if (alertSettings.brMin >= alertSettings.brMax) {
+            _messages.tryEmit("Respiração: o valor mínimo deve ser menor que o máximo.")
+            return
+        }
+        viewModelScope.launch {
+            repository.saveAlertSettings(alertSettings)
+            _messages.tryEmit("Limites e alertas salvos.")
+        }
+    }
+
+    fun triggerTestAlert(alertSettings: VitalAlertSettings) {
+        repository.triggerTestAlert(alertSettings)
+    }
+
+    fun dismissAlert() {
+        repository.dismissAlert()
+    }
+
     fun saveAndConnect(updated: MqttSettings) {
         if (!updated.isConfigured) {
             _messages.tryEmit("Informe um endereço de broker e porta válidos.")
@@ -315,6 +341,23 @@ class MainViewModel(
             null
         }
 
+        val absenceCount = if (presence.isNotEmpty()) {
+            var count = 0
+            var inAbsence = false
+            for (p in presence) {
+                val isPresent = p.value > 0.5f
+                if (!isPresent && !inAbsence) {
+                    count++
+                    inAbsence = true
+                } else if (isPresent) {
+                    inAbsence = false
+                }
+            }
+            count
+        } else {
+            null
+        }
+
         return ChartsUiState(
             selectedDay = params.day,
             startHour = params.startHour,
@@ -328,6 +371,7 @@ class MainViewModel(
             positionTrail = trail.takeLast(120),
             totalWindowReadings = readings.size,
             presencePercent = presencePct,
+            absenceCount = absenceCount,
             isLoading = false,
         )
     }

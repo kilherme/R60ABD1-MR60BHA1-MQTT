@@ -4,6 +4,7 @@ import com.example.data.local.DayBlockMetricRow
 import com.example.data.local.SensorReadingDao
 import com.example.data.local.SensorReadingEntity
 import com.example.data.local.SettingsRepository
+import com.example.data.model.ActiveVitalAlert
 import com.example.data.model.DayHistorySummary
 import com.example.data.model.DayOfYearKey
 import com.example.data.model.LiveSensorSnapshot
@@ -14,8 +15,10 @@ import com.example.data.model.PeriodBlockSummary
 import com.example.data.model.SensorMetric
 import com.example.data.model.ThemePreference
 import com.example.data.model.TopicStatus
+import com.example.data.model.VitalAlertSettings
 import com.example.data.mqtt.MqttClientManager
 import com.example.data.mqtt.PayloadParser
+import com.example.service.VitalAlertMonitor
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -37,6 +40,7 @@ class TelemetryRepository(
     private val dao: SensorReadingDao,
     private val settingsRepository: SettingsRepository,
     private val mqttClientManager: MqttClientManager,
+    private val alertMonitor: VitalAlertMonitor,
 ) {
     private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
 
@@ -44,6 +48,7 @@ class TelemetryRepository(
     val liveSnapshot: StateFlow<LiveSensorSnapshot> = _liveSnapshot.asStateFlow()
 
     val connectionState: StateFlow<MqttConnectionState> = mqttClientManager.connectionState
+    val activeAlert: StateFlow<ActiveVitalAlert?> = alertMonitor.activeAlert
     val settingsFlow: Flow<MqttSettings> = settingsRepository.settingsFlow
     val totalReadingsCount: Flow<Int> = dao.observeTotalCount()
 
@@ -128,6 +133,15 @@ class TelemetryRepository(
             )
         }
 
+        if (metric == SensorMetric.HEART_RATE || metric == SensorMetric.BREATHING) {
+            alertMonitor.onReading(
+                metric = metric,
+                value = parsed.value,
+                timestampMs = timestampMs,
+                settings = latestSettings.alertSettings,
+            )
+        }
+
         val intervalMs = latestSettings.saveIntervalSeconds * 1000L
         val lastSaved = lastSavedPerMetric[metric] ?: 0L
         val shouldPersist = intervalMs <= 0L || (timestampMs - lastSaved) >= intervalMs
@@ -183,6 +197,20 @@ class TelemetryRepository(
         settingsRepository.saveSettings(settings)
         latestSettings = settings
         pruneOldData(settings.retentionDays)
+    }
+
+    suspend fun saveAlertSettings(alertSettings: VitalAlertSettings) {
+        settingsRepository.saveAlertSettings(alertSettings)
+        latestSettings = latestSettings.copy(alertSettings = alertSettings)
+        alertMonitor.resetCounters()
+    }
+
+    fun triggerTestAlert(alertSettings: VitalAlertSettings) {
+        alertMonitor.triggerTestAlert(alertSettings)
+    }
+
+    fun dismissAlert() {
+        alertMonitor.dismissAlert()
     }
 
     suspend fun saveAndConnect(settings: MqttSettings) {

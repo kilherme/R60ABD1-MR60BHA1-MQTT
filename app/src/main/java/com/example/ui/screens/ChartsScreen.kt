@@ -65,6 +65,7 @@ import com.example.data.model.ChartWindowDuration
 import com.example.data.model.ChartsUiState
 import com.example.data.model.DayOfYearKey
 import com.example.data.model.MqttTopics
+import com.example.data.model.VitalAlertSettings
 import com.example.ui.components.EmptyStateCard
 import com.example.ui.components.InteractiveLineChartCard
 import com.example.ui.components.MovementBarChartCard
@@ -81,6 +82,7 @@ import kotlin.math.roundToInt
 @Composable
 fun ChartsScreen(
     state: ChartsUiState,
+    alertSettings: VitalAlertSettings,
     onShiftDay: (Int) -> Unit,
     onSelectDay: (DayOfYearKey) -> Unit,
     onSetStartHour: (Int) -> Unit,
@@ -437,12 +439,18 @@ fun ChartsScreen(
                     accent = vitals.presence,
                     points = state.presencePoints,
                     presencePercent = state.presencePercent,
+                    absenceCount = state.absenceCount,
                     windowStartMs = state.windowStartMs,
                     windowEndMs = state.windowEndMs,
                 )
             }
 
             item {
+                val hrBand = if (alertSettings.enabled && alertSettings.hrMin < alertSettings.hrMax) {
+                    alertSettings.hrMin..alertSettings.hrMax
+                } else {
+                    60f..100f
+                }
                 InteractiveLineChartCard(
                     title = stringResource(R.string.metric_heart_rate),
                     topic = MqttTopics.HEART_RATE,
@@ -452,11 +460,16 @@ fun ChartsScreen(
                     points = state.heartRatePoints,
                     windowStartMs = state.windowStartMs,
                     windowEndMs = state.windowEndMs,
-                    referenceBand = 60f..100f,
+                    referenceBand = hrBand,
                 )
             }
 
             item {
+                val brBand = if (alertSettings.enabled && alertSettings.brMin < alertSettings.brMax) {
+                    alertSettings.brMin..alertSettings.brMax
+                } else {
+                    12f..20f
+                }
                 InteractiveLineChartCard(
                     title = stringResource(R.string.metric_breathing),
                     topic = MqttTopics.BREATHING,
@@ -466,7 +479,7 @@ fun ChartsScreen(
                     points = state.breathingPoints,
                     windowStartMs = state.windowStartMs,
                     windowEndMs = state.windowEndMs,
-                    referenceBand = 12f..20f,
+                    referenceBand = brBand,
                 )
             }
 
