@@ -2,7 +2,7 @@
 
 Aplicativo Android desenvolvido em **Kotlin** e **Jetpack Compose (Material 3)** para monitoramento em tempo real e análise histórica do sensor radar mmWave **MR60BHA1** via **MQTT**.
 
-As leituras recebidas do broker são salvas localmente no dispositivo (Room), organizadas por **dia do ano** e exibidas em gráficos interativos de até **12 horas** com seleção flexível de hora de início e fim.
+As leituras recebidas do broker são salvas localmente no dispositivo (Room), organizadas por **dia do ano** e exibidas em gráficos interativos de até **8 horas** com seleção flexível de hora de início e fim.
 
 <p align="center">
   <img src="radarvital-ao-vivo.png" alt="Tela Ao Vivo do RadarVital" width="45%">
